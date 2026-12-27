@@ -17,7 +17,7 @@
   </div>
   <div class="top-actions">
     <button class="ghost" id="btnTopmost" title="让这个窗口一直浮在最前面">置顶</button>
-    <button class="ghost" id="btnSaveCfg">保存配置</button>
+    <button class="ghost" id="btnSaveCfg" title="保存到已有配置，或新建一个配置">保存配置</button>
     <select class="cfg-select" id="cfgSelect" title="加载已保存的配置"><option value="">加载配置…</option></select>
     <button class="primary" id="btnCopy" title="复制叠加层地址，并查看直播姬 / OBS 的添加方法">复制地址</button>
     <button class="ghost danger" id="btnQuit">退出</button>
@@ -379,8 +379,8 @@
           <span class="v"><input type="checkbox" id="ruleEndFirst"><span>句尾优先（同一句里出现多个字段时，按结尾的那个判断）</span></span>
         </label>
         <div id="ruleList" class="rule-list"></div>
-        <button type="button" class="ghost" id="btnAddRule">+ 添加规则</button>
-        <div class="note">字段按字面匹配，同一位置取更长的字段（所以「！！！」会优先于「！」）。表情名对应 public/portraits/&lt;表情名&gt;.gif 或 .png，平静/微笑/疑惑/惊讶 是内置图。</div>
+        <button type="button" class="ghost" id="btnAddRule">+ 添加表情</button>
+        <div class="note">字段按字面匹配：带汉字（字母/数字）的字段优先于纯标点（如「无语了！」用「无语」，不用「！」）；同一类里取更长的字段（所以「！！！」会优先于「！」）。表情名对应 public/portraits/&lt;表情名&gt;.gif 或 .png，平静/微笑/疑惑/惊讶 是内置图。</div>
       </div>
     </details>
 
@@ -747,6 +747,26 @@
     </div>
     <div class="modal-actions">
       <button class="primary" id="addrOk">确认</button>
+    </div>
+  </div>
+</div>
+
+
+<div class="modal" id="cfgSaveModal" hidden>
+  <div class="modal-card">
+    <div class="modal-title">保存配置</div>
+    <div class="modal-sub">把当前所有设置保存下来（纠错词表和麦克风不会写进配置）。</div>
+    <label class="cfg-save-field">
+      <span>保存到</span>
+      <select id="cfgSavePick" class="cfg-select"></select>
+    </label>
+    <label class="cfg-save-field" id="cfgSaveNewRow" hidden>
+      <span>新配置名</span>
+      <input type="text" id="cfgSaveName" spellcheck="false" autocomplete="off" placeholder="例如：海参">
+    </label>
+    <div class="modal-actions">
+      <button type="button" class="ghost" id="cfgSaveCancel">取消</button>
+      <button type="button" class="primary" id="cfgSaveOk">保存</button>
     </div>
   </div>
 </div>

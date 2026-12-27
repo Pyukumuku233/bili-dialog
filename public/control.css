@@ -831,3 +831,130 @@ textarea.fixrules {
   line-height: 1.6;
   resize: vertical;
 }
+
+/* 表情规则：按表情分组 */
+.rule-group {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px 8px;
+  background: rgba(255, 255, 255, 0.025);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rule-group-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.rule-group-head .rule-group-emo {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+.rule-group-head .rule-emotion-wrap {
+  flex: none;
+  width: auto;
+}
+.rule-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 22px;
+  align-items: center;
+}
+.rule-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  padding: 0 2px 0 7px;
+  border-radius: 11px;
+  background: rgba(251, 114, 153, 0.16);
+  border: 1px solid rgba(251, 114, 153, 0.35);
+  font-size: 12px;
+}
+.rule-chip-del {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0 4px;
+  height: 20px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: .7;
+}
+.rule-chip-del:hover { opacity: 1; color: #ff8a86; }
+.rule-empty { font-size: 11px; color: var(--dim); }
+.rule-add-row { display: flex; gap: 4px; }
+.rule-add-row .rule-add {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+}
+.rule-add-btn {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.rule-group .rule-del {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  line-height: 1;
+}
+
+.cfg-save-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+.cfg-save-field > span {
+  flex: none;
+  width: 64px;
+  color: var(--muted);
+}
+.cfg-save-field select,
+.cfg-save-field input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font: inherit;
+}
+.cfg-save-field[hidden] { display: none; }
+.modal-actions { gap: 8px; }
+
+.cfg-save-field select {
+  background: #0f131b;
+  color: #eef2f8;
+  color-scheme: dark;
+}
+.cfg-save-field select option,
+.cfg-select option {
+  background: #0f131b;
+  color: #eef2f8;
+}

@@ -472,8 +472,10 @@ def trigger_voice():
 def detect_emotion(text):
     """按用户自定义的规则判断表情。
 
-    - 词长优先：能匹配到的规则里，取最长的那条（！？ 优先于 ！ / ？，！！！ 优先于 ！）
-    - 长度相同时，句尾优先就取最靠后的匹配；否则也取最后出现的那条
+    - 汉字优先：能匹配到带汉字/字母/数字的规则时，优先于纯标点规则
+      （例：文本 "无语了！" 用「无语」而不是「！」）
+    - 词长优先：同一类里取最长的那条（！？ 优先于 ！ / ？）
+    - 长度相同时，句尾优先就取最靠后的匹配
     - 判断不出来返回空串（保持原表情）
     """
     rules = STATE.get("emotionRules") or {}
@@ -492,24 +494,31 @@ def detect_emotion(text):
             items.append((m, e))
     if not items:
         return ""
-
-    best = None   # (长度, 结束位置, 规则序号, 表情)
+    word_pool = []
+    punct_pool = []
     for idx, (m, e) in enumerate(items):
         p = t.rfind(m)
         if p < 0:
             continue
         cand = (len(m), p + len(m) - 1, idx, e)
+        if any(ch.isalnum() for ch in m):
+            word_pool.append(cand)
+        else:
+            punct_pool.append(cand)
+    # 有汉字/字母/数字的规则优先；都没有才看纯标点规则
+    pool = word_pool or punct_pool
+    if not pool:
+        return ""
+    best = None
+    for cand in pool:
         if best is None:
             best = cand
             continue
         if cand[0] > best[0]:
             best = cand
         elif cand[0] == best[0]:
-            # 一样长：句尾优先取更靠后的；关掉句尾优先时同长度仍然取最后出现的
             if cand[1] > best[1] or (cand[1] == best[1] and (not end_first) and cand[2] == best[2]):
                 best = cand
-    if best is None:
-        return ""
     return best[3]
 
 

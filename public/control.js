@@ -271,58 +271,136 @@
   function renderRules(force) {
     var boxEl = $('ruleList');
     if (!boxEl || !state) return;
-    var rules = (state.emotionRules && state.emotionRules.list) || [];
-    var sig = JSON.stringify(rules);
+    var er = (state.emotionRules = state.emotionRules || { endFirst: true, list: [] });
+    var rules = (er.list = er.list || []);
+    var order = Array.isArray(er.order) ? er.order.slice() : [];
+    // 新出现的表情补进顺序表；已有表情的位置不随增删触发词变化
+    var seenEmo = {};
+    rules.forEach(function (r) {
+      var emo = String(r.emotion || '').trim();
+      if (emo && !seenEmo[emo]) {
+        seenEmo[emo] = true;
+        if (order.indexOf(emo) < 0) order.push(emo);
+      }
+    });
+    var orderChanged = JSON.stringify(order) !== JSON.stringify(er.order || []);
+    if (orderChanged) er.order = order;
+    var sig = JSON.stringify(rules) + '|' + JSON.stringify(order);
     if (!force && sig === rulesSig) return;
     if (!force && boxEl.contains(document.activeElement)) return;
     rulesSig = sig;
+    if (orderChanged) schedulePost();
     boxEl.innerHTML = '';
 
+    // 按表情归组（按首次出现的顺序）
+    var groups = [];
+    var map = {};
     rules.forEach(function (r, i) {
-      var row = document.createElement('div');
-      row.className = 'rule-row';
+      var emo = String(r.emotion || '').trim();
+      var key = emo || '__none__';
+      if (map[key] === undefined) {
+        map[key] = groups.length;
+        groups.push({ emotion: emo, items: [] });
+      }
+      groups[map[key]].items.push({ idx: i, match: String(r.match || '') });
+    });
+    // 顺序表里有、但暂时没有触发词的表情也保留卡片
+    order.forEach(function (name) {
+      var key = String(name || '').trim() || '__none__';
+      if (map[key] === undefined) {
+        map[key] = groups.length;
+        groups.push({ emotion: name, items: [] });
+      }
+    });
+    // 按保存的组顺序排序，避免删词后分组跳位
+    groups.sort(function (a, b) {
+      var ia = order.indexOf(a.emotion || '');
+      var ib = order.indexOf(b.emotion || '');
+      if (ia < 0) ia = 1e9;
+      if (ib < 0) ib = 1e9;
+      return ia - ib;
+    });
 
-      var m = document.createElement('input');
-      m.type = 'text';
-      m.className = 'rule-match';
-      m.placeholder = '字段，如 ！';
-      m.value = r.match || '';
-      m.addEventListener('input', function () {
-        rules[i].match = m.value;
-        rulesSig = JSON.stringify(rules);
-        schedulePost();
-      });
+    function renameInOrder(oldName, newName) {
+      var od = state.emotionRules && state.emotionRules.order;
+      if (!Array.isArray(od)) return;
+      var oi = od.indexOf(oldName);
+      if (oi >= 0) od[oi] = newName;
+    }
+
+    function commit() {
+      rulesSig = '';
+      renderRules(true);
+      schedulePost();
+    }
+
+    function addWords(g, raw) {
+      var words = String(raw || '').split(/[,，、\s]+/).map(function (w) { return w.trim(); }).filter(Boolean);
+      if (!words.length) return;
+      // 清掉这组里空的占位行
+      for (var k = rules.length - 1; k >= 0; k--) {
+        if (String(rules[k].emotion || '').trim() === g.emotion && !String(rules[k].match || '').trim()) {
+          rules.splice(k, 1);
+        }
+      }
+      words.forEach(function (w) { rules.push({ match: w, emotion: g.emotion }); });
+      commit();
+      focusGroupAdd(g.emotion);
+    }
+
+    function focusGroupAdd(emotion) {
+      var cards = boxEl.querySelectorAll('.rule-group');
+      for (var i = 0; i < cards.length; i++) {
+        var emoEl = cards[i].querySelector('.rule-group-emo');
+        if (emoEl && emoEl.value.trim() === emotion) {
+          var add = cards[i].querySelector('.rule-add');
+          if (add) add.focus();
+          break;
+        }
+      }
+    }
+
+    groups.forEach(function (g) {
+      var card = document.createElement('div');
+      card.className = 'rule-group';
+
+      var head = document.createElement('div');
+      head.className = 'rule-group-head';
 
       var e = document.createElement('input');
       e.type = 'text';
-      e.className = 'rule-emotion';
-      e.placeholder = '表情';
-      e.value = r.emotion || '';
+      e.className = 'rule-group-emo';
+      e.placeholder = '表情名';
+      e.value = g.emotion;
       e.addEventListener('input', function () {
-        rules[i].emotion = e.value;
+        var oldName = g.emotion;
+        var newName = e.value.trim();
+        if (!oldName && !newName) return;
+        g.emotion = e.value;
+        rules.forEach(function (r) {
+          if (String(r.emotion || '').trim() === oldName) r.emotion = e.value;
+        });
+        renameInOrder(oldName, String(e.value || '').trim());
         rulesSig = JSON.stringify(rules);
         schedulePost();
       });
+      head.appendChild(e);
 
-      var wrap = document.createElement('div');
-      wrap.className = 'rule-emotion-wrap';
-
+      // 表情选择菜单（选已有的表情名）
       var caret = document.createElement('button');
       caret.type = 'button';
       caret.className = 'rule-caret';
       caret.textContent = '▾';
       caret.title = '选择表情';
-
       var menu = document.createElement('div');
       menu.className = 'rule-menu';
       menu.hidden = true;
-
-      function fillMenu() {
+      caret.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        if (!menu.hidden) { menu.hidden = true; return; }
         menu.innerHTML = '';
         var names = [];
-        ['平静', '微笑', '疑惑', '惊讶'].forEach(function (name) {
-          if (names.indexOf(name) < 0) names.push(name);
-        });
+        ['平静', '微笑', '疑惑', '惊讶'].forEach(function (n) { if (names.indexOf(n) < 0) names.push(n); });
         rules.forEach(function (rule) {
           var v = String(rule.emotion || '').trim();
           if (v && names.indexOf(v) < 0) names.push(v);
@@ -332,46 +410,105 @@
           opt.type = 'button';
           opt.textContent = name;
           opt.addEventListener('click', function () {
+            var oldName = g.emotion;
             e.value = name;
-            rules[i].emotion = name;
-            rulesSig = JSON.stringify(rules);
+            g.emotion = name;
+            rules.forEach(function (r) {
+              if (String(r.emotion || '').trim() === oldName) r.emotion = name;
+            });
+            renameInOrder(oldName, name);
             menu.hidden = true;
-            schedulePost();
+            commit();
           });
           menu.appendChild(opt);
         });
-      }
-
-      caret.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        if (!menu.hidden) {
-          menu.hidden = true;
-          return;
-        }
-        fillMenu();
         menu.hidden = false;
       });
-
-      wrap.appendChild(e);
-      wrap.appendChild(caret);
-      wrap.appendChild(menu);
 
       var del = document.createElement('button');
       del.type = 'button';
       del.className = 'rule-del';
       del.textContent = '×';
-      del.title = '删除这条规则';
+      del.title = '删除这个表情的全部规则';
       del.addEventListener('click', function () {
-        rules.splice(i, 1);
-        rulesSig = '';
-        renderRules(true);
-        schedulePost();
+        var emo = String(g.emotion || '').trim();
+        for (var k = rules.length - 1; k >= 0; k--) {
+          if (String(rules[k].emotion || '').trim() === emo) rules.splice(k, 1);
+        }
+        if (state.emotionRules && Array.isArray(state.emotionRules.order)) {
+          var oi = state.emotionRules.order.indexOf(emo);
+          if (oi >= 0) state.emotionRules.order.splice(oi, 1);
+        }
+        commit();
       });
 
-      row.appendChild(m);
-      row.appendChild(wrap);
-      row.appendChild(del);
-      boxEl.appendChild(row);
+      var wrap = document.createElement('div');
+      wrap.className = 'rule-emotion-wrap';
+      wrap.appendChild(caret);
+      wrap.appendChild(menu);
+      head.appendChild(wrap);
+      head.appendChild(del);
+      card.appendChild(head);
+
+      // 触发词（小标签）
+      var wordsEl = document.createElement('div');
+      wordsEl.className = 'rule-words';
+      var hasWord = false;
+      g.items.forEach(function (it) {
+        if (!it.match.trim()) return;
+        hasWord = true;
+        var chip = document.createElement('span');
+        chip.className = 'rule-chip';
+        chip.textContent = it.match;
+        var x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'rule-chip-del';
+        x.textContent = '×';
+        x.title = '删除这个触发词';
+        x.addEventListener('click', function () {
+          rules.splice(it.idx, 1);
+          commit();
+        });
+        chip.appendChild(x);
+        wordsEl.appendChild(chip);
+      });
+      if (!hasWord) {
+        var empty = document.createElement('span');
+        empty.className = 'rule-empty';
+        empty.textContent = '还没有触发词';
+        wordsEl.appendChild(empty);
+      }
+      card.appendChild(wordsEl);
+
+      // 添加触发词的输入框
+      var addRow = document.createElement('div');
+      addRow.className = 'rule-add-row';
+      var add = document.createElement('input');
+      add.type = 'text';
+      add.className = 'rule-add';
+      add.placeholder = '输入触发词，回车添加（可用空格/逗号一次加多个）';
+      add.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' && !ev.isComposing) {
+          ev.preventDefault();
+          var v = add.value;
+          add.value = '';
+          addWords(g, v);
+        }
+      });
+      var addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'rule-add-btn';
+      addBtn.textContent = '添加';
+      addBtn.addEventListener('click', function () {
+        var v = add.value;
+        add.value = '';
+        addWords(g, v);
+      });
+      addRow.appendChild(add);
+      addRow.appendChild(addBtn);
+      card.appendChild(addRow);
+
+      boxEl.appendChild(card);
     });
   }
 
@@ -408,24 +545,46 @@
     'typing', 'fit', 'emotionRules', 'hotkey', 'showText'];
 
   var configNames = [];
+  var currentConfigName = '';
 
   function buildConfig() {
     var out = { _meta: { app: '台词上屏', version: 1, savedAt: new Date().toISOString() } };
     CONFIG_KEYS.forEach(function (k) {
       if (state && state[k] !== undefined) out[k] = clone(state[k]);
     });
+    // 纠错词表、麦克风是个人/本机设置，不写进配置
+    if (out.voice && typeof out.voice === 'object') {
+      delete out.voice.fixRules;
+      delete out.voice.mic;
+    }
     return out;
   }
 
   function applyConfig(cfg) {
     if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return false;
+    var prevVoice = (state && state.voice) ? clone(state.voice) : null;
     var applied = 0;
     CONFIG_KEYS.forEach(function (k) {
       if (cfg[k] !== undefined) {
-        state[k] = clone(cfg[k]);
+        if (k === 'voice' && cfg.voice && typeof cfg.voice === 'object') {
+          // 语音设置按字段合并：配置里没有的字段保留当前值
+          var merged = {};
+          Object.keys(prevVoice || {}).forEach(function (vk) { merged[vk] = clone(prevVoice[vk]); });
+          Object.keys(cfg.voice).forEach(function (vk) {
+            if (vk !== 'fixRules' && vk !== 'mic') merged[vk] = clone(cfg.voice[vk]);
+          });
+          state.voice = merged;
+        } else {
+          state[k] = clone(cfg[k]);
+        }
         applied++;
       }
     });
+    // 纠错词表和麦克风是个人/本机设置，加载配置时永远保留
+    if (prevVoice && state && state.voice) {
+      if (prevVoice.fixRules !== undefined) state.voice.fixRules = clone(prevVoice.fixRules);
+      if (prevVoice.mic !== undefined) state.voice.mic = prevVoice.mic;
+    }
     if (!applied) return false;
     syncUI();
     postState();
@@ -452,16 +611,58 @@
     }).catch(function () {});
   }
 
-  function saveConfig() {
-    var d = new Date();
-    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
-    var def = '配置-' + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes());
-    var name = window.prompt('给这个配置起个名字（保存在程序目录的 configs 文件夹）', def);
-    if (name === null) return;
-    name = String(name).trim();
-    if (!name) { toast('名称不能为空'); return; }
-    if (configNames.indexOf(name) !== -1) {
-      if (!window.confirm('已有同名配置「' + name + '」，要覆盖它吗？')) return;
+  function openSaveConfigModal() {
+    var m = $('cfgSaveModal');
+    if (!m) return;
+    var pick = $('cfgSavePick');
+    if (!pick) return;
+    pick.innerHTML = '';
+    var oNew = document.createElement('option');
+    oNew.value = '';
+    oNew.textContent = '新建配置…';
+    pick.appendChild(oNew);
+    (configNames || []).forEach(function (n) {
+      var o = document.createElement('option');
+      o.value = n;
+      o.textContent = n;
+      pick.appendChild(o);
+    });
+    pick.value = (currentConfigName && configNames.indexOf(currentConfigName) >= 0) ? currentConfigName : '';
+    var nameEl = $('cfgSaveName');
+    if (nameEl) nameEl.value = '';
+    updateCfgSaveRows();
+    m.hidden = false;
+    setTimeout(function () {
+      if (pick.value) {
+        var ok = $('cfgSaveOk');
+        if (ok) ok.focus();
+      } else if (nameEl) {
+        nameEl.focus();
+      }
+    }, 0);
+  }
+
+  function updateCfgSaveRows() {
+    var pick = $('cfgSavePick');
+    var row = $('cfgSaveNewRow');
+    if (row) row.hidden = !!(pick && pick.value);
+  }
+
+  function closeSaveConfigModal() {
+    var m = $('cfgSaveModal');
+    if (m) m.hidden = true;
+  }
+
+  function doSaveConfig() {
+    var pick = $('cfgSavePick');
+    var name = pick ? pick.value : '';
+    if (!name) {
+      var nameEl = $('cfgSaveName');
+      name = String((nameEl && nameEl.value) || '').trim();
+      if (!name) { toast('请输入新配置的名字'); return; }
+      if (configNames.indexOf(name) !== -1) {
+        if (!window.confirm('已有同名配置「' + name + '」，要覆盖它吗？')) return;
+      }
     }
     fetch('/api/configs/save', {
       method: 'POST',
@@ -469,12 +670,19 @@
       body: JSON.stringify({ name: name, data: buildConfig() })
     }).then(function (r) { return r.json(); }).then(function (res) {
       if (res && res.ok) {
-        toast('配置已保存：' + res.name);
-        refreshConfigList(res.name);
+        toast('配置已保存：' + (res.name || name));
+        setCurrentConfig(res.name || name);
+        refreshConfigList(currentConfigName);
+        closeSaveConfigModal();
       } else {
         toast((res && res.error) || '保存失败');
       }
     }).catch(function () { toast('保存失败：连不上服务'); });
+  }
+
+  function setCurrentConfig(name) {
+    currentConfigName = name || '';
+    try { localStorage.setItem('biliCurrentConfig', currentConfigName); } catch (e) {}
   }
 
   function loadConfigByName(name) {
@@ -482,8 +690,13 @@
     fetch('/api/configs/get?name=' + encodeURIComponent(name))
       .then(function (r) { return r.json(); })
       .then(function (cfg) {
-        if (applyConfig(cfg)) toast('配置已加载：' + name);
-        else toast('这个配置文件里没有可用的设置');
+        if (applyConfig(cfg)) {
+          setCurrentConfig(name);
+          refreshConfigList(name);
+          toast('配置已加载：' + name);
+        } else {
+          toast('这个配置文件里没有可用的设置');
+        }
       })
       .catch(function () { toast('加载失败'); });
   }
@@ -624,10 +837,23 @@
       addRule.addEventListener('click', function () {
         if (!state.emotionRules) state.emotionRules = { endFirst: true, list: [] };
         if (!state.emotionRules.list) state.emotionRules.list = [];
-        state.emotionRules.list.push({ match: '', emotion: '平静' });
+        var list = state.emotionRules.list;
+        var existing = {};
+        list.forEach(function (r) { existing[String(r.emotion || '').trim()] = true; });
+        var name = '新表情';
+        var n = 2;
+        while (existing[name]) { name = '新表情' + n; n++; }
+        list.push({ match: '', emotion: name });
+        if (!Array.isArray(state.emotionRules.order)) state.emotionRules.order = [];
+        if (state.emotionRules.order.indexOf(name) < 0) state.emotionRules.order.push(name);
         rulesSig = '';
         renderRules(true);
         schedulePost();
+        // 聚焦到新组的触发词输入框
+        setTimeout(function () {
+          var adds = document.querySelectorAll('#ruleList .rule-add');
+          if (adds.length) adds[adds.length - 1].focus();
+        }, 0);
       });
     }
 
@@ -658,7 +884,21 @@
     $('btnRewrite').addEventListener('click', rewriteLast);
 
     var bSave = $('btnSaveCfg');
-    if (bSave) bSave.addEventListener('click', saveConfig);
+    if (bSave) bSave.addEventListener('click', openSaveConfigModal);
+    var cfgSavePick = $('cfgSavePick');
+    if (cfgSavePick) cfgSavePick.addEventListener('change', updateCfgSaveRows);
+    var cfgSaveCancel = $('cfgSaveCancel');
+    if (cfgSaveCancel) cfgSaveCancel.addEventListener('click', closeSaveConfigModal);
+    var cfgSaveOk = $('cfgSaveOk');
+    if (cfgSaveOk) cfgSaveOk.addEventListener('click', doSaveConfig);
+    var cfgSaveName = $('cfgSaveName');
+    if (cfgSaveName) cfgSaveName.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); doSaveConfig(); }
+    });
+    var cfgSaveModal = $('cfgSaveModal');
+    if (cfgSaveModal) cfgSaveModal.addEventListener('click', function (ev) {
+      if (ev.target === cfgSaveModal) closeSaveConfigModal();
+    });
     var cfgSel = $('cfgSelect');
     if (cfgSel) {
       cfgSel.addEventListener('change', function () {
@@ -1144,7 +1384,7 @@
     var marginDb = 3 + (100 - sens) * 0.27;
     var factor = Math.pow(10, marginDb / 20);
     // 灵敏度越低，需要持续更久才算开始说话（防键盘、咳嗽这类短促声）
-    var onsetMs = 100 + (100 - sens) * 1.6;
+    var onsetMs = 60 + (100 - sens) * 1.0;
     return { thr: Math.max(0.0015, al.noise) * factor, factor: factor,
              sens: sens, onsetMs: onsetMs };
   }
@@ -1220,7 +1460,7 @@
     var sr = al.ctx ? al.ctx.sampleRate : 16000;
     var samples = mergeFloat(chunks);
     // 真正说出来的时间太短（咳嗽、碰桌子）就不送识别
-    if (speechMs < 200 || samples.length < sr * 0.2) { alStatus('自动监听：监听中…'); return; }
+    if (speechMs < 150 || samples.length < sr * 0.15) { alStatus('自动监听：监听中…'); return; }
     var wav = encodeWav16(samples, sr);
     alStatus('自动监听：识别中…');
     api('/api/asr', { audio: bufToB64(wav) }).then(function (res) {
@@ -1429,7 +1669,8 @@
     $('overlayUrl').textContent = overlayUrl;
     syncUI();
     loadPortraitSets();
-    refreshConfigList();
+    try { currentConfigName = localStorage.getItem('biliCurrentConfig') || ''; } catch (e) {}
+    refreshConfigList(currentConfigName);
     loadMics();
     api('/api/voice-state', { reset: true });
     setTimeout(function () { if (state && state.voice && state.voice.autoListen) alStart(); else alShowThr(); }, 400);

@@ -388,6 +388,9 @@ def _looks_like_garbage(text):
     if len(t) < 8:
         return False
     uniq = len(set(t))
+    # 「哈哈哈哈」「嗯嗯嗯嗯」这类语气词重复是正常说话，不算乱码
+    if uniq <= 3 and all(ch in "哈嘿嘻呜哇啊哦嗯呀啦哎诶额呃嘛呢吧" for ch in t):
+        return False
     return uniq / float(len(t)) < 0.35
 
 
@@ -397,7 +400,7 @@ def transcribe_wav(data, mode="rich", more_bang=False, more_ell=False, more_tild
     if len(samples) < 800:
         return ""
     # 静音保护：有效人声太短就直接当作没听到，避免模型在底噪上乱猜
-    if _voiced_seconds(samples) < 0.18:
+    if _voiced_seconds(samples) < 0.12:
         return ""
     with _lock:
         rec, punc = _load()
